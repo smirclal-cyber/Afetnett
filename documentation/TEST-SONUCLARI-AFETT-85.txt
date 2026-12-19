@@ -1,0 +1,10 @@
+AFETT-85 | Veritabanı Yedekleme ve Geri Yükleme Testi
+python -m pytest -q -k test_85_
+OK   tests.test_transactions  test_85_backup_restore
+OK   tests.test_transactions  test_85_no_overwrite
+OK   tests.test_transactions  test_85_invalid_source
+SQLite çalıştırıldı. SQL Server şeması derlendi. Canlı MSSQL bağlantısı ve MSSQL yedekten dönüşü doğrulanmadı.
+Yedek anı | 7 litre | karsilandi | [10, -3]
+Sonraki işlem | 12 litre | karsilandi | [10, -3, 5]
+Geri yüklenen | 7 litre | karsilandi | [10, -3]
+SQLite bütünlük, yabancı anahtar ve kayıt karşılaştırması başarılı.

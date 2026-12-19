@@ -1,0 +1,3 @@
+let token=null;
+export function setToken(value){token=value;}
+export async function api(path,method='GET',body){const headers={};if(token)headers.Authorization=`Bearer ${token}`;if(body!==undefined)headers['Content-Type']='application/json';const r=await fetch('/api/v1'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});if(r.status===204)return null;const data=await r.json();if(!r.ok){if(r.status===401&&token){token=null;window.dispatchEvent(new Event('session-expired'));}throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail??data));}return data;}
