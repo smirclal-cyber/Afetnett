@@ -19,13 +19,44 @@ py -3.12 -m venv .venv
 
 http://127.0.0.1:8000 adresinde kayıt olun. Oturum açıp Operasyon paneli düğmesine basın. Sağlanan HTML demo verileri sunucuya eklenmez. İlk açılışta SQLite tabloları oluşturulur. Kayıt olan kullanıcının rolü ekip_uyesi olur. İlk admin rolü yetkili veritabanı yöneticisi tarafından yalnızca doğrulanmış hesaba atanmalıdır. Admin kullanıcı ekranından diğer rolleri düzenler. Örnek parola veya yerleşik yönetici hesabı yoktur. Gerçek ortama geçmeden JWT_SECRET ve DATABASE_URL değerlerini sunucu ortamında yapılandırın. Mevcut veritabanları için önce yedek ve şema uyumluluk kontrolü gerekir.
 
+### Veritabanı seçimi
+
+Uygulama DATABASE_URL ortam değişkenine göre SQLite veya SQL Server kullanır. Değişken yoksa yerel SQLite dosyası (afetnet_mert_v2.db) açılır. Windows PowerShell'de:
+
+```powershell
+$env:JWT_SECRET = "en-az-32-karakterlik-kendi-anahtariniz"
+# SQLite
+$env:DATABASE_URL = "sqlite:///./afetnet_mert_v2.db"
+# SQL Server Express, Windows Authentication (parola yok)
+$env:DATABASE_URL = "mssql+pyodbc://@.\SQLEXPRESS/AFETNETT_TEST?driver=ODBC+Driver+18+for+SQL+Server&Trusted_Connection=yes&TrustServerCertificate=yes"
+```
+
+Sürücü adı URL'de verilmezse ODBC Driver 18 for SQL Server kullanılır. Sertifika doğrulaması için TrustServerCertificate=yes yalnızca yerel geliştirme sunucusunda kullanılmalıdır; üretimde geçerli sertifika kullanın.
+
+### SQL Server Express kurulumu
+
+1. SQL Server Express'i (2019 veya üzeri) kurun. Örnek adı .\SQLEXPRESS olur.
+2. Microsoft ODBC Driver 18 for SQL Server'ı kurun.
+3. PyODBC, requirements.txt ile gelir (pyodbc>=5,<6).
+4. Test veritabanını oluşturun (SSMS veya sqlcmd):
+   `CREATE DATABASE AFETNETT_TEST;`
+5. Şemayı kurun. Mevcut ve boş bir veritabanında iki yol vardır:
+   - `database/schema_mssql.sql` dosyasını SSMS ile çalıştırın, veya
+   - İlk uygulama açılışında tablolar boş veritabanında otomatik oluşturulur (initialize).
+   Dolu bir veritabanında uygulama şemayı değiştirmez; farklıysa anlaşılır bir hata verip durur.
+6. Backend'i başlatın ve bağlantıyı doğrulayın:
+   `Invoke-RestMethod http://127.0.0.1:8000/api/v1/health`
+   Veritabanına bağlantı açılışta bir kez doğrulanır; hata olursa uygulama açıklayıcı bir mesajla durur.
+
+Test veritabanı dışında bir veritabanını silmeyin veya sıfırlamayın. MSSQL testleri MSSQL_TEST_URL erişilebilirse çalışır, değilse atlanır (MSSQL_SKIP=1 ile zorla atlanabilir).
+
 ## Kapsam ve sınırlar
 
 - Konum, kategori ve olay tarihi yetkili personel tarafından harita kayıt listesinden girilir. Metin konumlar otomatik koordinata çevrilmez. Açık çevrimdışı taban Natural Earth 1:10m verisidir (public domain, naturalearthdata.com). Bu ekran saha navigasyonu amacı taşımaz. Ayrıntılı sokak haritası yalnızca kullanıcı seçerse OpenStreetMap'e koordinat gönderir. İnternet gerektirir. Hassas gerçek konumları paylaşmayın. Harita verisi © OpenStreetMap contributors, https://www.openstreetmap.org/copyright.
 - Puanlama eğitim amaçlıdır. Ağırlıklar ve sınıf sınırları ekip onayı gerektirir. Gerçek acil durum kararlarında kullanılmamalıdır.
 - Bildirimler açılışta, kayıt sonrası ve Yenile ile alınan görevler ve stok eşiklerinden üretilir. Geçmiş o panel oturumu süresince kalır. Okundu bilgisi kullanıcı başına tarayıcıda saklanır. Arka plan bildirimi gönderilmez.
 - PDF çıktısı tarayıcının yazdırma penceresinden alınır. Raporlar mevcut afet ve görev kayıtlarını, harita formunda belirtilen tarih ve kategoriyi kullanır.
-- SQLite, FastAPI TestClient ve Chromium ile yerel kontrol yapıldı. Gerçek MSSQL ve diğer ekip üyelerinin sunucuları denenmedi. Uygulama geliştirme prototipidir.
+- SQLite, FastAPI TestClient ve Chromium ile yerel kontrol yapıldı. SQL Server Express üzerinde bağlantı ve şema doğrulaması yapıldı (Windows Authentication, ODBC Driver 18, AFETNETT_TEST). Diğer ekip üyelerinin sunucuları ve üretim ortamı denenmedi. Uygulama geliştirme prototipidir.
 
 ## Yeni görünüm
 

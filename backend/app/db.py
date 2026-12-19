@@ -1,11 +1,23 @@
 import os
 from sqlalchemy import create_engine, String, ForeignKey, UnicodeText, Unicode, inspect
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 URL = os.getenv("DATABASE_URL", "sqlite:///./afetnet_mert_v2.db")
+url = make_url(URL)
+sqlite = url.get_backend_name() == "sqlite"
+# MSSQL: ODBC bağlantısında sürücü adı ve Windows kimlik doğrulaması URL'den gelir.
+# Sürücü belirtilmemişse ODBC Driver 18 kullanılır; DPAPI ile şifrelenmiş kimlik bilgisi
+# (Trusted_Connection) veya ortam değişkeninden okunan parola dışında gizli değer yoktur.
+if not sqlite:
+    query = dict(url.query)
+    query.setdefault("driver", "ODBC Driver 18 for SQL Server")
+    query.setdefault("TrustServerCertificate", "yes")
+    url = url.set(query=query)
 engine = create_engine(
-    URL,
-    connect_args={"check_same_thread": False} if URL.startswith("sqlite") else {},
+    url,
+    connect_args={"check_same_thread": False} if sqlite else {},
+    # SQL Server Express bağlantıları boşta düşebilir; her kullanımdan önce doğrula.
     pool_pre_ping=True,
 )
 Session = sessionmaker(bind=engine, expire_on_commit=False)
@@ -60,11 +72,29 @@ def use_fk(conn, record):
         conn.execute("PRAGMA foreign_keys=ON")
 
 
+def connect():
+    """Bağlantıyı açılışta bir kez doğrular; hata mesajı gizli bilgi içermez."""
+    try:
+        with engine.connect():
+            pass
+    except Exception as error:
+        backend = url.get_backend_name()
+        hint = (
+            "SQL Server erişilemiyor. .\\SQLEXPRESS çalışıyor mu, ODBC Driver 18 kurulu mu, "
+            "DATABASE_URL doğru mu ve Windows kimlik doğrulaması (Trusted_Connection) için "
+            "kullanıcı veritabanına yetkili mi kontrol edin."
+            if backend == "mssql"
+            else f"Veritabanına bağlanılamadı ({backend}). DATABASE_URL değerini kontrol edin."
+        )
+        raise RuntimeError(f"{hint} Ayrıntı: {type(error).__name__}") from error
+
+
 def initialize(target):
     # Mert'in v1 ve API'nin eski şemalarını sessizce değiştirmeyin.
     from app import operations
     from app.api import geo
 
+    connect()
     inspector = inspect(target)
     tables = set(inspector.get_table_names())
     if tables:

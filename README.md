@@ -44,3 +44,11 @@ AFETNET, afet öncesi hazırlık, afet anı koordinasyonu ve afet sonrası iyile
 ## Project Status
 
 Initial repository structure created.
+
+## Veritabanı
+
+Varsayılan geliştirme SQLite'tır. SQL Server Express için DATABASE_URL ayarlanır; ayrıntılı kurulum adımları backend/KURULUM.md dosyasındadır. Windows Authentication örneği:
+
+```
+DATABASE_URL=mssql+pyodbc://@.\SQLEXPRESS/AFETNETT_TEST?driver=ODBC+Driver+18+for+SQL+Server&Trusted_Connection=yes&TrustServerCertificate=yes
+```
