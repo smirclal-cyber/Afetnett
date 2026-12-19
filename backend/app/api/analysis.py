@@ -71,7 +71,7 @@ def kpis(db: DB, user: Staff):
         stock_items=count(Stock),
         critical_stock=count(Stock, Stock.quantity <= Stock.threshold),
         critical_disasters=count(
-            Priority, Priority.id.in_(latest()), Priority.level == "kritik"
+            Priority, Priority.id.in_(latest()), Priority.level == "yuksek"
         ),
     )
 

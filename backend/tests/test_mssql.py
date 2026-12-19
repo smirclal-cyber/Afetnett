@@ -109,6 +109,45 @@ def test_initialize_accepts_live_schema():
 
 
 @mssql.requires_mssql
+def test_live_priority_band_matches_current_levels():
+    """AFETT-39: canlı veritabanının kısıtı yeni sınıflarla uyumlu olmalı.
+
+    AFETNETT_TEST daha önce eski kısıtla oluşturulduysa initialize() şemayı
+    değiştirmez; bu durumda test açıkça başarısız olur ve veritabanının
+    yeniden oluşturulması gerektiği raporlanır. Test hiçbir veri yazmaz/silmez.
+    """
+    from sqlalchemy import text
+
+    engine = mssql.engine()
+    try:
+        with engine.connect() as conn:
+            definitions = dict(
+                conn.execute(
+                    text(
+                        "SELECT name, definition FROM sys.check_constraints "
+                        "WHERE parent_object_id = OBJECT_ID('priorities')"
+                    )
+                ).all()
+            )
+            band = definitions.get("ck_priority_band", "")
+            assert "kritik" not in band, "Canlı kısıt eski 'kritik' sınıfını kabul ediyor; veritabanı yeniden oluşturulmalı"
+            assert "[score]<(50)" in band.replace(" ", "") or "score<(50)" in band.replace(" ", "")
+            # aid_requests.priority 'kritik' değerini kabul etmelidir (farklı alan, farklı kümе)
+            aid_defs = dict(
+                conn.execute(
+                    text(
+                        "SELECT name, definition FROM sys.check_constraints "
+                        "WHERE parent_object_id = OBJECT_ID('aid_requests')"
+                    )
+                ).all()
+            )
+            aid_band = aid_defs.get("ck_aid_priority", "")
+            assert "kritik" in aid_band, "aid_requests.priority 'kritik' değerini kabul etmelidir"
+    finally:
+        engine.dispose()
+
+
+@mssql.requires_mssql
 def test_api_roundtrip_on_mssql(tmp_path):
     engine = mssql.engine()
     Session = sessionmaker(bind=engine, expire_on_commit=False)

@@ -25,10 +25,10 @@ const ico = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path 
 const pages = ['Genel bakış', 'Operasyon haritası', 'Önceliklendirme', 'Ekip ve görevler', 'Raporlar', 'Bildirimler', 'Kullanım kılavuzu']
 const symbols = Object.keys(icons),
     colors = ['#ed4f5f', '#f59834', '#4484ed', '#08a38c', '#72839a'],
-    levels = ['Kritik', 'Yüksek', 'Orta', 'Düşük', 'Puansız']
+    levels = ['Yüksek', 'Orta', 'Düşük', 'Puansız']
 const esc = x => String(x ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", "&#39;")
 const $ = q => document.querySelector(q),
-    level = n => n == null ? 4 : n >= 75 ? 0 : n >= 50 ? 1 : n >= 25 ? 2 : 3
+    level = n => n == null ? 3 : n >= 75 ? 0 : n >= 50 ? 1 : 2
 const btn = (a, t, c = '', title = '') => `<button type="button" data-action="${esc(a)}" class="${c}" ${title?'aria-label="'+title+'" title="'+title+'"':''}>${t}</button>`
 const pill = (t, c = colors[3]) => `<span class="badge" style="color:${c};background:${c}14">${esc(t)}</span>`
 const head = (t, b = '') => `<div class="head row"><h2 class="grow">${t}</h2>${b}</div>`
@@ -915,7 +915,7 @@ const steps = [
     ['Son depremler', 'Operasyon haritasından Son depremler sekmesine geçin. AFAD, Kandilli veya USGS verilerini zaman ve büyüklükle süzün. Satıra dokunarak odağa yaklaşın. Nokta ayrıntılarındaki bağlantı sokakları açar. Liste kaynak tarafından bildirilen kayıtları gösterir. Erken uyarı sistemi değildir.'],
     ['Harita katmanları', 'Saha haritası yalnızca proje konumlarını, Son depremler yalnızca seçili kaynağı gösterir. Sokak veya Uydu seçerek aynı konumu inceleyin. Uydu görüntüsü 2025 yılına aittir. Kayıtlar sekmesinin temel haritası çevrimdışı çalışır.'],
     ['Operatör', 'Harita listesinden Detay ile enlem, boylam, kategori ve olay tarihini kaydedin. Konum yalnızca koordinat girildiğinde haritaya eklenir. Nokta detayından OpenStreetMap açılabilir.'],
-    ['Önceliklendirme', 'Puanı tıklayın ve kişi sayılarını, aciliyet, hasar ve yayılımı girin. 25, 50 ve 75 sınırları orta, yüksek ve kritik sınıfları başlatır. Eğitim örneğidir. Gerçek müdahale kararında kullanmayın.'],
+    ['Önceliklendirme', 'Puanı tıklayın ve kişi sayılarını, aciliyet, hasar ve yayılımı girin. 50 ve 75 sınırları Orta ve Yüksek sınıflarını başlatır (AFETT-39). Eğitim örneğidir. Gerçek müdahale kararında kullanmayın.'],
     ['Rapor ve bildirim', 'Başlangıç, bitiş ve kategori seçin. PDF / Yazdır ile tarayıcıda PDF olarak kaydedin. Yenile güncel görev ve kritik stok listesini getirir. Okundu bilgisi bu tarayıcıda tutulur.']
 ]
 
@@ -963,6 +963,9 @@ function scoreForm(id) {
         if (f.injured > f.affected) throw Error('Yaralı sayısı etkilenenleri aşamaz.')
         if (!demo) return api('/disasters/' + id + '/priority', 'POST', f)
         o.factors = f;
+        // Demo sadece: gerçek API (backend/app/scoring.py, P = 0.35A + 0.30K + 0.25Y + 0.10I)
+        // formülünün sadeleştirilmiş kopyasıdır; farklı sınırlar kullanır ve yalnızca
+        // demo modunda etkili. Gerçek puanlama API üzerinden hesaplanır.
         o.score = Math.round(Math.min(1000, f.affected) / 40 + Math.min(100, f.injured) / 4 + 5 * f.urgency + 3 * f.infrastructure + 2 * f.spread)
     }, 'Puanı hesapla ve kaydet')
 }

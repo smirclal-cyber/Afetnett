@@ -55,6 +55,8 @@ CREATE TABLE aid_requests (
 	version INTEGER NOT NULL, 
 	PRIMARY KEY (id), 
 	CONSTRAINT ck_aid_amount CHECK (quantity BETWEEN 1 AND 2000000000), 
+	-- AFETT-39: aid_requests.priority = yardım talebi aciliyeti; 'kritik' dahil.
+	-- priorities.level (ck_priority_band) yalnızca dusuk/orta/yuksek; iki alan ayrıdır.
 	CONSTRAINT ck_aid_priority CHECK (priority IN ('dusuk','orta','yuksek','kritik')), 
 	CONSTRAINT ck_aid_status CHECK (status IN ('bekliyor','onaylandi','reddedildi','karsilandi')), 
 	FOREIGN KEY(product_id) REFERENCES products (id), 
@@ -78,7 +80,9 @@ CREATE TABLE priorities (
 	created_at DATETIME NOT NULL, 
 	PRIMARY KEY (id), 
 	CONSTRAINT ck_priority_score CHECK (score BETWEEN 0 AND 100), 
-	CONSTRAINT ck_priority_band CHECK ((score < 25 AND level='dusuk') OR (score BETWEEN 25 AND 49 AND level='orta') OR (score BETWEEN 50 AND 74 AND level='yuksek') OR (score >= 75 AND level='kritik')), 
+	-- AFETT-39: priorities.level yalnızca dusuk/orta/yuksek; 'kritik' reddedilir.
+	-- aid_requests.priority ('kritik' dahil) farklı bir alan; karıştırılmamalı.
+	CONSTRAINT ck_priority_band CHECK ((score < 50 AND level='dusuk') OR (score BETWEEN 50 AND 74 AND level='orta') OR (score >= 75 AND level='yuksek')), 
 	FOREIGN KEY(disaster_id) REFERENCES disasters (id), 
 	FOREIGN KEY(author_id) REFERENCES users (id)
 );

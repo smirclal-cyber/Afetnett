@@ -62,7 +62,7 @@ disaster = dict(title="Sel", location="Bolu", description="Tatbikat")
 team = dict(name="A", specialty="Lojistik", member_ids=[4])
 task = dict(title="Kontrol", team_id=1, assignee_id=4, disaster_id=1)
 aid = dict(disaster_id=1, item="Su", quantity=3, unit="litre", priority="orta")
-high = dict(affected=1000, injured=100, urgency=5, infrastructure=5, spread=5)
+high = dict(affected=100_000, injured=10_000, urgency=5, infrastructure=5, spread=5)
 stock = dict(warehouse="A", item="Su", quantity=10, threshold=10)
 
 
@@ -71,8 +71,12 @@ def test_priority(api):
     api("POST", "disasters", disaster, expected=201)
     assert api("POST", "disasters/1/priority", high, expected=201)["score"] == 100
     assert api("GET", "dashboard/kpis")["critical_disasters"] == 1
-    api("POST", "disasters/1/priority", dict.fromkeys(high, 0), expected=201)
-    assert [r["level"] for r in api("GET", "priorities")] == ["dusuk"]
+    # AFETT-39: 50 altı Düşük, 50-74 Orta, 75+ Yüksek. Sıfır puan Düşük'tür.
+    low = api("POST", "disasters/1/priority", dict.fromkeys(high, 0), expected=201)
+    assert (low["score"], low["level"]) == (0, "dusuk")
+    medium = dict(affected=0, injured=0, urgency=5, infrastructure=5, spread=5)
+    assert api("POST", "disasters/1/priority", medium, expected=201)["level"] == "orta"
+    assert [r["level"] for r in api("GET", "priorities")] == ["orta"]
     assert api("GET", "dashboard/kpis")["critical_disasters"] == 0
     assert len(api("GET", "analytics/disasters")) == 1
     api("DELETE", "disasters/1", expected=409)
@@ -197,7 +201,7 @@ def test_scope(api):
         ("stock/levels", dict(stock, quantity=-1)),
         ("aid-requests", dict(aid, quantity=True)),
         ("aid-requests", dict(aid, quantity=0)),
-        ("disasters/1/priority", dict(high, injured=1001)),
+        ("disasters/1/priority", dict(high, injured=100_001)),
         ("disasters/1/priority", dict(high, spread=6)),
         ("tasks", dict(task, team_id="1 OR 1=1")),
     ],
@@ -222,3 +226,23 @@ def test_parameter_binding(api):
         name="Test",
     )
     assert data["password"] not in str(api("POST", "auth/register", data, 0, 422))
+
+
+def test_aid_priority_kritik_accepted(api):
+    """AFETT-39: aid_requests.priority 'kritik' değerini kabul eder; priorities.level ile ayrı sistem."""
+    api("POST", "disasters", disaster, expected=201)
+    krit = dict(aid, priority="kritik")
+    res = api("POST", "aid-requests", krit, 4, 201)
+    assert res["priority"] == "kritik"
+
+
+def test_priority_level_never_kritik(api):
+    """AFETT-39: priorities.level yalnızca dusuk/orta/yuksek döner; 'kritik' asla dönmez."""
+    api("POST", "disasters", disaster, expected=201)
+    high = dict(affected=100_000, injured=10_000, urgency=5, infrastructure=5, spread=5)
+    res = api("POST", "disasters/1/priority", high, expected=201)
+    assert res["level"] == "yuksek"
+    assert res["level"] != "kritik"
+    levels = {r["level"] for r in api("GET", "priorities")}
+    assert levels <= {"dusuk", "orta", "yuksek"}
+    assert "kritik" not in levels

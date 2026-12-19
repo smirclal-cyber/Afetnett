@@ -42,6 +42,9 @@ class RequestIn(Input):
     item: Name
     unit: Name
     quantity: Amount
+    # AFETT-39: bu alan yardım talebinin kendi aciliyet önceliğidir ve 'kritik' değerini
+    # kabul eder. Bu, operations.py'deki priorities.level (yalnızca dusuk/orta/yuksek)
+    # ile farklı bir sistemdir; iki alanı karıştırmamak için belgelendi.
     priority: Literal["dusuk", "orta", "yuksek", "kritik"]
 
 

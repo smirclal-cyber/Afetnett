@@ -42,8 +42,11 @@ class Priority(Base):
     __tablename__ = "priorities"
     __table_args__ = (
         CheckConstraint("score BETWEEN 0 AND 100", name="ck_priority_score"),
+        # AFETT-39: priorities.level yalnızca dusuk/orta/yuksek alır. 'kritik' bu
+        # tabloda kullanılamaz; aid_requests.priority'nin 'kritik' değeriyle aynı
+        # olmamalıdır (iki alan farklı işlevdedir).
         CheckConstraint(
-            "(score < 25 AND level='dusuk') OR (score BETWEEN 25 AND 49 AND level='orta') OR (score BETWEEN 50 AND 74 AND level='yuksek') OR (score >= 75 AND level='kritik')",
+            "(score < 50 AND level='dusuk') OR (score BETWEEN 50 AND 74 AND level='orta') OR (score >= 75 AND level='yuksek')",
             name="ck_priority_band",
         ),
         Index("ix_priority_event_id", "disaster_id", "id"),
@@ -123,6 +126,9 @@ class Aid(Base):
     __tablename__ = "aid_requests"
     __table_args__ = (
         CheckConstraint("quantity BETWEEN 1 AND 2000000000", name="ck_aid_amount"),
+        # AFETT-39: aid_requests.priority yardım talebi aciliyeti; 'kritik' değerini
+        # kabul eder. Bu, priorities.level (yalnızca dusuk/orta/yuksek) ile farklı
+        # bir sistemdir; isim benzerliği olsa da bağımsız alanlardır.
         CheckConstraint(
             "priority IN ('dusuk','orta','yuksek','kritik')", name="ck_aid_priority"
         ),
