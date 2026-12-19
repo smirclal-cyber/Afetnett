@@ -130,7 +130,8 @@ let me, demo, state, page = 0,
     dx = 0,
     dy = 0,
     read = [],
-    busy = false
+    busy = false,
+    readonly = false
 const manager = () => ['admin', 'yonetici'].includes(me.role),
     staff = () => manager() || me.role === 'operator'
 const key = () => 'afetnet-read-' + (demo ? 'demo' : me.id)
@@ -977,6 +978,7 @@ function pointForm(kind, id) {
 }
 
 function idle(id) {
+    if (demo) return
     if (state.tasks.some(t => t.team_id === id && ['atandi', 'devam_ediyor'].includes(t.status))) throw Error('Ekibin açık görevi var.')
 }
 
@@ -1069,6 +1071,11 @@ function mark(keys) {
     } catch {}
 }
 async function action(cmd) {
+    if (cmd.startsWith('hit:')) cmd = cmd.slice(4)
+    if (readonly && !/^(search|page:\d+|mode:|base:|event:\d+|fit|in|out|center|layer:|clear|dismiss|notice:|readAll|street:|refresh)/.test(cmd)) {
+        toast('Örnek veri görünümü salt okunurdur.')
+        return
+    }
     let [a, b, c] = cmd.split(':')
     switch (a) {
         case 'hit':
@@ -1228,6 +1235,25 @@ async function action(cmd) {
     }
 }
 export async function openPanel(user) {
+    if (!user || !user.role) throw Error('Operasyon paneli için oturum açmanız gerekir.')
+    demo = false
+    readonly = false
+    me = user
+    await launch()
+}
+
+export async function openDemo() {
+    demo = true
+    readonly = true
+    me = {
+        name: 'Örnek kullanıcı',
+        role: 'operator'
+    }
+    state = sample()
+    await launch()
+}
+
+async function launch() {
     mode = 'records';
     page = 0;
     layer = 'all';
@@ -1236,18 +1262,14 @@ export async function openPanel(user) {
     dx = dy = 0;
     read = [];
     historyItems.clear();
-    demo = !user;
-    me = user || {
-        name: 'Şahin Kuas',
-        role: 'admin'
-    };
     if (!staff()) page = 3
-    if (demo) state = sample()
-    try {
-        await sync()
-    } catch (e) {
-        alert(e.message);
-        return
+    if (!demo) {
+        try {
+            await sync()
+        } catch (e) {
+            alert(e.message);
+            return
+        }
     }
     if (!demo) {
         let css = document.createElement('link');
