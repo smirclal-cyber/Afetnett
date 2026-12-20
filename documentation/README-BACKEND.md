@@ -63,6 +63,8 @@ Varsayılan yerel veritabanı oluşturulduktan sonra çalıştırın. Her iki ko
 
 Bu teslimde gerçek MSSQL çalıştırması yapılmadı. schema_mssql.sql, SQLAlchemy ile derlenen şema çıktısıdır. Aşağıdaki betik tabloları kendisi oluşturur. SQL dosyasını önceden çalıştırmayın.
 
+Not: Sonraki entegrasyon turunda SQL Server Express üzerinde gerçek bağlantı ve şema doğrulaması yapıldı (bkz. KURULUM.md). Bu bölümdeki laboratuvar betiği ayrı ve izole bir örnek gerektirmeye devam eder.
+
 Yetkili ve izole SQL Server 2019+ test örneği, Windows kimlik doğrulaması, geçerli sunucu sertifikası ve Microsoft ODBC Driver 18 gerekir. Sunucu adı ve sertifika eşleşmelidir. SQL Server hizmeti varsayılan yedek, veri ve günlük dizinlerine yazabilmelidir. İşlem için veritabanı oluşturma, yedekleme, geri yükleme ve bütünlük denetimi yetkileri gerekir. Tek veri ve tek günlük dosyası olan bir örnek kullanın.
 
 ```powershell

@@ -1,25 +1,42 @@
 import os
-from sqlalchemy import create_engine, String, ForeignKey, UnicodeText, Unicode, inspect
-from sqlalchemy.engine import make_url
+import sqlite3
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    create_engine,
+    DateTime,
+    ForeignKey,
+    String,
+    UnicodeText,
+    Unicode,
+    inspect,
+    event,
+)
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 URL = os.getenv("DATABASE_URL", "sqlite:///./afetnet_mert_v2.db")
 url = make_url(URL)
 sqlite = url.get_backend_name() == "sqlite"
 # MSSQL: ODBC bağlantısında sürücü adı ve Windows kimlik doğrulaması URL'den gelir.
-# Sürücü belirtilmemişse ODBC Driver 18 kullanılır; DPAPI ile şifrelenmiş kimlik bilgisi
-# (Trusted_Connection) veya ortam değişkeninden okunan parola dışında gizli değer yoktur.
+# Sürücü belirtilmemişse ODBC Driver 18 kullanılır; parola yalnızca ortam değişkeninden okunur.
 if not sqlite:
     query = dict(url.query)
     query.setdefault("driver", "ODBC Driver 18 for SQL Server")
     query.setdefault("TrustServerCertificate", "yes")
     url = url.set(query=query)
-engine = create_engine(
-    url,
-    connect_args={"check_same_thread": False} if sqlite else {},
+
+engine_kwargs = {
+    "connect_args": {"check_same_thread": False} if sqlite else {},
     # SQL Server Express bağlantıları boşta düşebilir; her kullanımdan önce doğrula.
-    pool_pre_ping=True,
-)
+    "pool_pre_ping": True,
+}
+if not sqlite:
+    engine_kwargs["pool_size"] = int(os.getenv("DB_POOL_SIZE", "5"))
+    engine_kwargs["max_overflow"] = int(os.getenv("DB_MAX_OVERFLOW", "10"))
+    engine_kwargs["pool_timeout"] = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+
+engine = create_engine(url, **engine_kwargs)
 Session = sessionmaker(bind=engine, expire_on_commit=False)
 
 
@@ -42,6 +59,9 @@ class Disaster(Base):
     title: Mapped[str] = mapped_column(Unicode(160))
     description: Mapped[str] = mapped_column(UnicodeText)
     location: Mapped[str] = mapped_column(Unicode(250))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False
+    )
 
 
 class Report(Base):
@@ -61,24 +81,19 @@ def get_db():
         yield db
 
 
-import sqlite3
-from sqlalchemy import event
-from sqlalchemy.engine import Engine
-
-
 @event.listens_for(Engine, "connect")
 def use_fk(conn, record):
     if isinstance(conn, sqlite3.Connection):
         conn.execute("PRAGMA foreign_keys=ON")
 
 
-def connect():
-    """Bağlantıyı açılışta bir kez doğrular; hata mesajı gizli bilgi içermez."""
+def connect(target=engine):
+    """Bağlantıyı açılışta doğrular; hata mesajı gizli bilgi içermez."""
     try:
-        with engine.connect():
+        with target.connect():
             pass
     except Exception as error:
-        backend = url.get_backend_name()
+        backend = target.url.get_backend_name()
         hint = (
             "SQL Server erişilemiyor. .\\SQLEXPRESS çalışıyor mu, ODBC Driver 18 kurulu mu, "
             "DATABASE_URL doğru mu ve Windows kimlik doğrulaması (Trusted_Connection) için "
@@ -86,17 +101,21 @@ def connect():
             if backend == "mssql"
             else f"Veritabanına bağlanılamadı ({backend}). DATABASE_URL değerini kontrol edin."
         )
-        raise RuntimeError(f"{hint} Ayrıntı: {type(error).__name__}") from error
+        raise RuntimeError(
+            f"{hint} Ayrıntı: {type(error).__name__}"
+        ) from error
 
 
 def initialize(target):
-    # Mert'in v1 ve API'nin eski şemalarını sessizce değiştirmeyin.
+    """Modelleri kaydeder, bağlantıyı ve mevcut şemayı doğrular."""
     from app import operations
     from app.api import geo
 
-    connect()
+    connect(target)
+
     inspector = inspect(target)
     tables = set(inspector.get_table_names())
+
     if tables:
         for table in Base.metadata.sorted_tables:
             if table.name not in tables or set(table.c.keys()) != {
@@ -106,4 +125,5 @@ def initialize(target):
                     f"Şema farklı ({table.name}). Yeni bir test veritabanı seçin."
                 )
         return
+
     Base.metadata.create_all(target)

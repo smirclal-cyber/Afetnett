@@ -163,7 +163,7 @@ function notices() {
 }
 async function sync() {
     if (demo) return
-    let [d, r, teams, tasks, stock, priorities, places, users, kpi, report] = await Promise.all(['/disasters', '/reports', '/teams', '/tasks', staff() && '/stock/alerts', staff() && '/priorities', staff() && '/locations', manager() && '/users', staff() && '/dashboard/kpis', staff() && '/analytics/disasters'].map(p => p ? api(p) : []))
+    let [d, r, teams, tasks, stock, priorities, places, users, kpi, report] = await Promise.all(['/disasters', '/reports', '/teams', '/tasks', staff() && '/stock/alerts', staff() && '/priorities', staff() && '/locations', manager() && '/users', staff() && '/dashboard/kpis', '/analytics/disasters-summary'].map(p => p ? api(p) : []))
     for (let [list, k] of [
             [d, 'disaster_id'],
             [r, 'report_id']
@@ -901,10 +901,48 @@ function teamPage() {
 }
 
 function reportPage() {
-    let rows = state.d.filter(matches)
-    return `<div class="filters">${['start','end'].map((k,i)=>`<label>${i?'Bitiş':'Başlangıç'}<input type="date" data-filter="${k}" value="${esc(filter[k])}"></label>`).join('')}${select('category','Kategori',[...new Set(state.d.map(category))])+btn('clear','Temizle')+btn('print','PDF / Yazdır','primary')}</div><div class="card">${head(rows.length+' afet kaydı')}<div class="tab"><table><thead><tr>${['Olay tarihi','Konum','Afet','Kategori','Puan','Ekip','Biten / toplam görev'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${rows.map(o=>{let t=state.tasks.filter(x=>x.disaster_id===o.id),a=state.report?.find(x=>x.id===o.id);return '<tr>'+[o.day||'—',o.location,o.title,category(o),o.score??'—',a?.teams??state.teams.filter(x=>x.disaster_id===o.id).length,(a?.completed??t.filter(x=>x.status==='tamamlandi').length)+' / '+(a?.tasks??t.length)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'}).join('')}</tbody></table></div>${rows.length?'':empty('Bu filtrelere uyan kayıt bulunamadı.')}</div><p class="foot">Olay tarihi ve kategori harita detayından girilir. Tarihsiz kayıtlar tarih filtrelerinde yer almaz.</p>`
-}
+    const visibleDisasters = !demo && !staff()
+        ? state.d.filter(o => state.report?.some(x => x.id === o.id))
+        : state.d
+    const rows = visibleDisasters.filter(matches)
+    const levelLabel = {dusuk: 'Düşük', orta: 'Orta', yuksek: 'Yüksek'}
 
+    return `<div class="filters">${['start','end'].map((k,i)=>`<label>${i?'Bitiş':'Başlangıç'}<input type="date" data-filter="${k}" value="${esc(filter[k])}"></label>`).join('')}${select('category','Kategori',[...new Set(visibleDisasters.map(category))])+btn('clear','Temizle')+btn('print','PDF / Yazdır','primary')}</div>
+    <div class="card">
+        ${head('Afet durum raporu', rows.length + ' afet kaydı')}
+        <div class="tab">
+            <table>
+                <thead><tr>${['Olay tarihi','Kayıt tarihi','Konum','Afet','Kategori','Öncelik','Puan','Ekip','Yardım talebi','Tamamlanan / Toplam görev'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead>
+                <tbody>${rows.map(o=>{
+                    const a = state.report?.find(x => x.id === o.id)
+                    const t = state.tasks.filter(x => x.disaster_id === o.id)
+                    const scoreVal = a?.score ?? o.score ?? null
+                    const derivedLevel = scoreVal === null ? null : (scoreVal >= 75 ? 'yuksek' : scoreVal >= 50 ? 'orta' : 'dusuk')
+                    const lvl = a?.level ?? derivedLevel
+                    const completed = a?.completed ?? t.filter(x => x.status === 'tamamlandi').length
+                    const total = a?.tasks ?? t.length
+                    const teamsCount = a?.teams ?? state.teams.filter(x => x.disaster_id === o.id).length
+                    const aidCount = a?.aid_requests ?? '—'
+                    const createdText = o.created_at ? new Date(o.created_at).toLocaleDateString('tr-TR') : '—'
+                    return '<tr>'+[
+                        o.day || '—',
+                        createdText,
+                        o.location,
+                        o.title,
+                        category(o),
+                        lvl ? (levelLabel[lvl] ?? '—') : 'Değerlendirilmedi',
+                        scoreVal ?? '—',
+                        teamsCount,
+                        aidCount,
+                        completed + ' / ' + total
+                    ].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'
+                }).join('')}</tbody>
+            </table>
+        </div>
+        ${rows.length?'':empty('Bu filtrelere uyan kayıt bulunamadı.')}
+    </div>
+    <p class="foot">Tarih filtreleri harita detayından girilen olay tarihine göre çalışır; olayı tarihsiz kayıtlar tarih filtrelerinde yer almaz. Rapor verileri afet, öncelik, ekip, görev ve yardım talebi kayıtlarından oluşturulur. PDF / Yazdır seçeneğiyle kaydedilebilir.</p>`
+}
 function noticePage() {
     return `<div class="card">${head('Bildirim merkezi',btn('readAll','Tümünü okundu olarak işaretle','link'))}${notices().map((n,i)=>`<article>${ico(n.key[0]==='s'?'box':'task')}<div class="grow"><b>${esc(n.title)}</b><small>${esc(n.sub)}</small></div>${!read.includes(n.key)?pill('Yeni'):''}${btn('notice:'+i,'Görüntüle')}</article>`).join('')||empty('Bildirim yok.')}</div>`
 }

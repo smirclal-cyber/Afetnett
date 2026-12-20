@@ -32,7 +32,7 @@ def test_url_uses_odbc18_and_windows_auth():
 
 
 def test_db_module_adds_driver_defaults():
-    # db.py sürücü ve sertifika seçeneklerini URL'de yoksa ekler.
+    # db.py sürücü ve sertifika seçeneklerini URL'de yoksa ekler; havuz ayarları URL query'sine girmez.
     target = r"mssql+pyodbc://@.\SQLEXPRESS/AFETNETT_TEST?Trusted_Connection=yes"
     code = "\n".join([
         "import os",
@@ -40,6 +40,7 @@ def test_db_module_adds_driver_defaults():
         f"os.environ.setdefault('JWT_SECRET', {LONG!r})",
         "from app.db import url",
         "q = dict(url.query)",
+        "assert 'pool_size' not in q and 'max_overflow' not in q and 'pool_timeout' not in q, q",
         "print(q.get('driver'), q.get('TrustServerCertificate'), q.get('Trusted_Connection'))",
     ])
     result = subprocess.run(

@@ -43,7 +43,28 @@ AFETNET, afet öncesi hazırlık, afet anı koordinasyonu ve afet sonrası iyile
 
 ## Project Status
 
-Initial repository structure created.
+Aktif geliştirme (`hermes-dev` branch).
+
+- Backend (FastAPI + SQLAlchemy, 14 tablo): kimlik doğrulama, RBAC, afet/ihbar/ekip/görev/stok/yardım API'leri, AFETT-39 önceliklendirme, harita konumları ve AFAD deprem akışı entegre edildi.
+- Güvenlik: `JWT_SECRET` (≥32 karakter) zorunluluğu, Argon2id parola hashleme, yapılandırılabilir CORS (`ALLOWED_ORIGINS`), güvenli `X-Request-ID` doğrulama, güvenlik HTTP başlıkları ve `/api/v1/analytics/disasters-summary` için `ekip_uyesi` kapsam kısıtlaması uygulandı.
+- Frontend: modüler JS arayüzü, `sessionStorage` oturum kalıcılığı, salt okunur demo paneli ve olay/kayıt tarihi ayrımı olan afet durum raporu.
+- Test sonuçları (izole SQLite): Backend `pytest` **139 geçti, 0 başarısız, 5 atlandı** (canlı MSSQL testleri ortamda `MSSQL_TEST_URL` olmadığı için atlandı). Frontend Node testleri **23 / 23 geçti**.
+
+## Kurulum ve Test
+
+```powershell
+# Backend (izole sanal ortamda)
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -v
+
+# Frontend testleri
+node --test backend\tests\frontend\*.test.mjs
+```
+
+Ayrıntılı kurulum ve ortam değişkenleri için [backend/KURULUM.md](backend/KURULUM.md) ve [.env.example](.env.example) dosyalarına bakın.
+Sunum: [documentation/AFETNET-Sunum.pptx](documentation/AFETNET-Sunum.pptx) ([SUNUM.md](documentation/SUNUM.md)) · Demo senaryosu: [documentation/DEMO-SENARYOSU.md](documentation/DEMO-SENARYOSU.md) · Jira durum özeti: [documentation/JIRA-DURUM-RAPORU.md](documentation/JIRA-DURUM-RAPORU.md).
 
 ## Veritabanı
 

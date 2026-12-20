@@ -12,6 +12,7 @@ CREATE TABLE disasters (
 	title NVARCHAR(160) NOT NULL, 
 	description NVARCHAR(max) NOT NULL, 
 	location NVARCHAR(250) NOT NULL, 
+	created_at DATETIME NOT NULL, 
 	PRIMARY KEY (id)
 );
 GO

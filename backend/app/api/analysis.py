@@ -1,8 +1,8 @@
 from fastapi import APIRouter
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.api.backend import get_or_404
-from app.api.coordination import DB, OPEN, Staff, save
+from app.api.coordination import DB, OPEN, Actor, Staff, member_teams, save
 from app.db import Disaster, Report
 from app.operations import Aid, Priority, Stock, Task, Team
 from app.scoring import Factors, level, score
@@ -76,10 +76,12 @@ def kpis(db: DB, user: Staff):
     )
 
 
-@router.get("/analytics/disasters")
-def disaster_report(
-    db: DB, user: Staff, disaster_id: int | None = None, location: str | None = None
+def _disaster_summary_query(
+    user, disaster_id: int | None = None, location: str | None = None
 ):
+    is_member = user.role == "ekip_uyesi"
+    my_teams = member_teams(user) if is_member else None
+
     def total(model, *where):
         return (
             select(func.count())
@@ -88,24 +90,66 @@ def disaster_report(
             .scalar_subquery()
         )
 
+    team_filter = (Team.id.in_(my_teams),) if is_member else ()
+    task_filter = (
+        (
+            Task.team_id.in_(my_teams),
+            (Task.assignee_id.is_(None)) | (Task.assignee_id == user.id),
+        )
+        if is_member
+        else ()
+    )
+    aid_filter = (Aid.user_id == user.id,) if is_member else ()
+
     q = select(
         Disaster.id,
         Disaster.title,
         Disaster.location,
+        Disaster.created_at,
         Priority.score,
         Priority.level,
-        total(Team).label("teams"),
-        total(Task).label("tasks"),
-        total(Task, Task.status == "tamamlandi").label("completed"),
-        total(Aid).label("aid_requests"),
+        total(Team, *team_filter).label("teams"),
+        total(Task, *task_filter).label("tasks"),
+        total(Task, Task.status == "tamamlandi", *task_filter).label("completed"),
+        total(Aid, *aid_filter).label("aid_requests"),
     ).outerjoin(
         Priority, (Priority.disaster_id == Disaster.id) & Priority.id.in_(latest())
     )
+    if is_member:
+        team_disasters = select(Team.disaster_id).where(
+            Team.id.in_(my_teams), Team.disaster_id.is_not(None)
+        )
+        task_disasters = select(Task.disaster_id).where(Task.assignee_id == user.id)
+        q = q.where(
+            or_(Disaster.id.in_(team_disasters), Disaster.id.in_(task_disasters))
+        )
     if disaster_id is not None:
         q = q.where(Disaster.id == disaster_id)
     if location is not None:
         q = q.where(Disaster.location == location)
-    return [dict(row) for row in db.execute(q.order_by(Disaster.id)).mappings()]
+    return q.order_by(Disaster.id)
+
+
+@router.get("/analytics/disasters")
+def disaster_report(
+    db: DB, user: Staff, disaster_id: int | None = None, location: str | None = None
+):
+    q = _disaster_summary_query(user, disaster_id=disaster_id, location=location)
+    return [dict(row) for row in db.execute(q).mappings()]
+
+
+@router.get("/analytics/disasters-summary")
+def disaster_summary(
+    db: DB, user: Actor, disaster_id: int | None = None, location: str | None = None
+):
+    """Afet rapor ekranı için afet bazlı özet veri.
+
+    Staff rolleri tüm afetlerin özetini görür. ekip_uyesi yalnızca kendi
+    ekibine veya kendisine görev atanmış afetleri ve kendi kapsamındaki
+    sayımları görebilir.
+    """
+    q = _disaster_summary_query(user, disaster_id=disaster_id, location=location)
+    return [dict(row) for row in db.execute(q).mappings()]
 
 
 @router.get("/disasters/{id}/priorities")

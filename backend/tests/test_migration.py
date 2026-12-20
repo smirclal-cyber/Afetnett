@@ -50,20 +50,33 @@ def test_migrate_legacy_database(tmp_path):
         expected = {t.name for t in Base.metadata.sorted_tables}
         assert expected <= tables
         assert created and set(created) <= tables
-        assert added == ["reports.disaster_id"]
+        assert added == ["reports.disaster_id", "disasters.created_at"]
         assert conn.execute("SELECT id,email,name,role FROM users").fetchall() == [
             (1, "eski@example.com", "Eski Kullanıcı", "admin")
         ]
         assert conn.execute("SELECT id,description,status,user_id,disaster_id FROM reports").fetchall() == [
             (1, "Eski ihbar", "bekliyor", 1, None)
         ]
-        assert conn.execute("SELECT * FROM disasters").fetchall() == [(1, "Eski Sel", "kayıt", "Ankara")]
+        assert conn.execute("SELECT id,title,description,location FROM disasters").fetchall() == [(1, "Eski Sel", "kayıt", "Ankara")]
         conn.close()
 
         # Uygulamanın açılış kontrolü migration sonrası şemayı kabul etmeli.
         engine = create_engine(f"sqlite:///{path}")
         initialize(engine)
         engine.dispose()
+    finally:
+        engine.dispose()
+
+
+def test_migrate_backfills_legacy_disaster_created_at(tmp_path):
+    """Eski disasters satırları created_at NULL kalmamalı; API 500 üretmemeli."""
+    path = tmp_path / "legacy_backfill.db"
+    engine = legacy(path)
+    try:
+        load(MIGRATE).migrate(engine)
+        with engine.connect() as c:
+            val = c.execute(text("SELECT created_at FROM disasters WHERE id = 1")).scalar()
+            assert val is not None
     finally:
         engine.dispose()
 
@@ -120,7 +133,7 @@ def test_migrate_keeps_legacy_priority_levels(tmp_path):
     engine = create_engine(f"sqlite:///{path}")
     created, added = load(MIGRATE).migrate(engine)
     assert "priorities" not in created
-    assert added == []
+    assert added == ["disasters.created_at"]
     with engine.connect() as c:
         assert c.execute(text("SELECT id, disaster_id, score, level FROM priorities")).all() == [
             (7, 1, 90, "kritik")
@@ -157,7 +170,7 @@ def test_migrate_preserves_priority_constraints_and_records(tmp_path):
     engine = create_engine(f"sqlite:///{path}")
     created, added = load(MIGRATE).migrate(engine)
     assert "priorities" not in created
-    assert added == []
+    assert added == ["disasters.created_at"]
     with engine.connect() as c:
         rows = c.execute(text("SELECT id, score, level FROM priorities ORDER BY id")).all()
         assert rows == [(7, 90, "yuksek"), (8, 30, "dusuk")]

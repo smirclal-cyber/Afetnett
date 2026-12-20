@@ -21,6 +21,9 @@ ADDED_COLUMNS = {
     "reports": [
         ("disaster_id", "INTEGER REFERENCES disasters(id) ON DELETE SET NULL"),
     ],
+    "disasters": [
+        ("created_at", "DATETIME"),
+    ],
 }
 
 
@@ -39,6 +42,15 @@ def migrate(target):
                 if name not in present:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
                     added.append(f"{table}.{name}")
+        # Eski disasters satırlarında created_at NULL kalırsa API şema doğrulaması (500)
+        # başarısız olur; mevcut kayıtları silmeden UTC zaman damgasıyla doldur.
+        if "disasters" in existing:
+            conn.execute(
+                text(
+                    "UPDATE disasters SET created_at = CURRENT_TIMESTAMP "
+                    "WHERE created_at IS NULL"
+                )
+            )
     return created, added
 
 

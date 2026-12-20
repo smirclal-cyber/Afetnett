@@ -1,4 +1,5 @@
 from typing import Literal, Annotated
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, ConfigDict, EmailStr
 from sqlalchemy import select
@@ -46,6 +47,7 @@ class DisasterIn(Input):
 class DisasterOut(DisasterIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    created_at: datetime
 
 
 class ReportIn(Input):
