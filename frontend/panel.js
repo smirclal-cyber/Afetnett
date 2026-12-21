@@ -19,10 +19,11 @@ const icons = {
     menu: 'M3 6h18M3 12h18M3 18h18',
     expand: 'M4 10V4h6 M14 4h6v6 M20 14v6h-6 M10 20H4v-6',
     task: 'M3 4h18v16H3z M7 12l3 3 7-7',
-    exit: 'M12 4H4v16h8 M10 12h12l-5 5 M22 12l-5-5'
+    exit: 'M12 4H4v16h8 M10 12h12l-5 5 M22 12l-5-5',
+    stock: 'M3 3v18h18V3H3z M6 6h12v12H6z M9 9h6v2H9z M9 12h6v2H9z M15 15h-6v-2h6z'
 }
 const ico = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[k]}"/></svg>`
-const pages = ['Genel bakış', 'Operasyon haritası', 'Önceliklendirme', 'Ekip ve görevler', 'Raporlar', 'Bildirimler', 'Kullanım kılavuzu']
+const pages = ['Genel bakış', 'Operasyon haritası', 'Önceliklendirme', 'Ekip ve görevler', 'Raporlar', 'Bildirimler', 'Kullanım kılavuzu', 'Yardım Talepleri', 'Stok Yönetimi']
 const symbols = Object.keys(icons),
     colors = ['#ed4f5f', '#f59834', '#4484ed', '#08a38c', '#72839a'],
     levels = ['Yüksek', 'Orta', 'Düşük', 'Puansız']
@@ -132,6 +133,7 @@ let me, demo, state, page = 0,
     read = [],
     busy = false,
     readonly = false
+export function __setTestState(s, m) { state = s; me = m }
 const manager = () => ['admin', 'yonetici'].includes(me.role),
     staff = () => manager() || me.role === 'operator'
 const key = () => 'afetnet-read-' + (demo ? 'demo' : me.id)
@@ -163,7 +165,7 @@ function notices() {
 }
 async function sync() {
     if (demo) return
-    let [d, r, teams, tasks, stock, priorities, places, users, kpi, report] = await Promise.all(['/disasters', '/reports', '/teams', '/tasks', staff() && '/stock/alerts', staff() && '/priorities', staff() && '/locations', manager() && '/users', staff() && '/dashboard/kpis', '/analytics/disasters-summary'].map(p => p ? api(p) : []))
+    let [d, r, teams, tasks, stockLevels, stockAlerts, stockMovements, priorities, places, users, kpi, report, aidRequests] = await Promise.all(['/disasters', '/reports', '/teams', '/tasks', staff() && '/stock/levels', staff() && '/stock/alerts', staff() && '/stock/movements', staff() && '/priorities', staff() && '/locations', manager() && '/users', staff() && '/dashboard/kpis', '/analytics/disasters-summary', '/aid-requests'].map(p => p ? api(p) : []))
     for (let [list, k] of [
             [d, 'disaster_id'],
             [r, 'report_id']
@@ -187,10 +189,13 @@ async function sync() {
         r,
         teams,
         tasks,
-        stock,
+        stockLevels,
+        stockAlerts,
+        stockMovements,
         users,
         kpi,
-        report
+        report,
+        aidRequests
     }
 }
 
@@ -679,8 +684,8 @@ function draw() {
     teardownAtlas()
     const isFeed = page === 1 && mode === 'quake'
     const count = notices().filter(n => !read.includes(n.key)).length
-    const nav = pages.map((p, i) => (staff() || [3, 5, 6].includes(i)) ? (i === 0 ? '<small>OPERASYON</small>' : i === 4 ? '<small>YÖNETİM</small>' : '') + btn('page:' + i, ico(symbols[i]) + p + (i === 5 && count ? ' <span class="count">' + count + '</span>' : ''), page === i ? 'on' : '') : '').join('')
-    const subtitle = ['Afetler, saha ekipleri ve kaynakların güncel durumu', 'Afetleri ve ihbarları konuma göre inceleyin', 'Eğitim amaçlı karar desteği • Otomatik sevk yapılmaz', 'Ekip atamaları ve görev geçmişi', 'Afet bazında görev ve kaynak özeti', 'Görev atamaları ve kritik stok uyarıları', 'Kullanıcı ve yönetici adımları'][page]
+    const nav = pages.map((p, i) => (staff() || [3, 5, 6, 7].includes(i)) ? (i === 0 ? '<small>OPERASYON</small>' : i === 4 ? '<small>YÖNETİM</small>' : '') + btn('page:' + i, ico(symbols[i]) + p + (i === 5 && count ? ' <span class="count">' + count + '</span>' : ''), page === i ? 'on' : '') : '').join('')
+    const subtitle = ['Afetler, saha ekipleri ve kaynakların güncel durumu', 'Afetleri ve ihbarları konuma göre inceleyin', 'Eğitim amaçlı karar desteği • Otomatik sevk yapılmaz', 'Ekip atamaları ve görev geçmişi', 'Afet bazında görev ve kaynak özeti', 'Görev atamaları ve kritik stok uyarıları', 'Kullanıcı ve yönetici adımları', 'Yardım talepleri oluşturma, listeleme ve işlem', 'Stok seviyeleri, düşük stok uyarıları ve hareket geçmişi'][page]
     const date = demo ? '18 Aralık 2026' : new Date().toLocaleDateString('tr-TR', {
         day: 'numeric',
         month: 'long',
@@ -702,7 +707,7 @@ function draw() {
  <div class="buttons">${!page?`<span class="date">${ico('calendar')}${date}</span>`:''}
  ${btn('refresh',ico('refresh'),'refresh','Yenile') }
  ${[0,3].includes(page)&&staff()?btn('task',ico('plus')+'Görev oluştur','primary'):''}</div></div>
- ${[dashboard,mapPage,priorityPage,teamPage,reportPage,noticePage,guide][page]()}</section></main>`
+ ${[dashboard,mapPage,priorityPage,teamPage,reportPage,noticePage,guide,aidRequestsPage,stockPage][page]()}</section></main>`
     if ($('.map')) bindMap();
     if ($('#atlas')) mountAtlas()
     if (!page) document.querySelectorAll('.ranked').forEach(el => {
@@ -716,7 +721,7 @@ function dashboard() {
     const {
         d,
         r,
-        stock,
+        stockAlerts,
         teams,
         kpi: k
     } = state
@@ -725,7 +730,7 @@ function dashboard() {
         ['Toplam afet', k?.disasters ?? d.length, 'alert', '#eb4956', 'page:2'],
         ['Aktif ihbar', k?.active_reports ?? r.length, 'radio', '#387ae9', 'reportsMap'],
         ['Görevdeki ekip', k?.assigned_teams ?? assigned, 'team', '#059f8b', 'page:3'],
-        ['Kritik stok', k?.critical_stock ?? stock.length, 'box', '#ed881f', 'stock']
+        ['Kritik stok', k?.critical_stock ?? stockAlerts.length, 'box', '#ed881f', 'stock']
     ]
     const chart = levels.map((l, i) => [l, d.filter(o => level(o.score) === i).length, i]).filter(x => x[1] || x[2] < 4)
     let total = 0
@@ -743,7 +748,7 @@ function dashboard() {
  <div class="bigNumber">%${Math.round(100*assigned/(teams.length||1))} <small>doluluk</small></div>
  <div class="segments">${Array.from({length:Math.min(teams.length,40)},(_,i)=>'<span class="'+(i<Math.round(assigned/teams.length*Math.min(teams.length,40))?'used':'')+'"></span>').join('')}</div>
  <div class="key"><div><i style="color:#079b8b"></i>Görevde<b>${assigned}</b></div><div><i style="color:#cad9e2"></i>Müsait<b>${teams.length-assigned}</b></div></div></div></div>
- <div class="card">${head('Kritik stoklar',btn('stock','Tümü '+ico('arrow'),'link'))}<div class="stocklist">${stockRows(stock.slice(0,3))}</div></div></div>`
+ <div class="card">${head('Kritik stoklar',btn('stock','Tümü '+ico('arrow'),'link'))}<div class="stocklist">${stockRows(stockAlerts.slice(0,3))}</div></div></div>`
 }
 
 function stockRows(list) {
@@ -943,6 +948,340 @@ function reportPage() {
     </div>
     <p class="foot">Tarih filtreleri harita detayından girilen olay tarihine göre çalışır; olayı tarihsiz kayıtlar tarih filtrelerinde yer almaz. Rapor verileri afet, öncelik, ekip, görev ve yardım talebi kayıtlarından oluşturulur. PDF / Yazdır seçeneğiyle kaydedilebilir.</p>`
 }
+
+export function aidRequestsPage() {
+
+    const list = state.aidRequests || []
+    const isStaff = staff()
+    const isMember = me.role === 'ekip_uyesi'
+
+    const statusFilter = filter.aidStatus || ''
+    let visible = statusFilter ? list.filter(a => a.status === statusFilter) : list
+    if (isMember) visible = visible.filter(a => a.user_id === me.id)
+
+    const statusLabel = { bekliyor: 'Bekliyor', onaylandi: 'Onaylandı', reddedildi: 'Reddedildi', karsilandi: 'Karşılandı' }
+    const priorityLabel = { dusuk: 'Düşük', orta: 'Orta', yuksek: 'Yüksek', kritik: 'Kritik' }
+
+    const disasterMap = {}
+    for (const d of (state.d || [])) disasterMap[d.id] = d
+
+       return `<div class="filters">${select('aidStatus','Durum',[['','Tümü'],['bekliyor','Bekliyor'],['onaylandi','Onaylandı'],['reddedildi','Reddedildi'],['karsilandi','Karşılandı']])}${btn('aid:new',ico('plus')+'Yeni Talep','primary')}</div>
+    <div class="card">
+        ${head('Yardım Talepleri',visible.length+' kayıt')}
+        <div class="tab">
+            <table>
+                <thead><tr>${['#','Afet','Eşya','Miktar','Birim','Öncelik','Durum','Talep Eden','Oluşturulma','İşlem'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead>
+                <tbody>${visible.map(a=>{
+                    const d = disasterMap[a.disaster_id]
+                    const actions = []
+                    if (isStaff && a.status === 'bekliyor') {
+                        actions.push(btn('aid:decide:'+a.id+':onaylandi','Onayla'))
+                        actions.push(btn('aid:decide:'+a.id+':reddedildi','Reddet'))
+                    }
+                    if (isStaff && a.status === 'onaylandi') {
+                        actions.push(btn('aid:decide:'+a.id+':karsilandi','Karşılama'))
+                    }
+                    return '<tr>'+[
+                        esc(a.id),
+                        esc(d ? d.location : '—'),
+                        esc(a.item),
+                        esc(a.quantity),
+                        esc(a.unit),
+                        priorityLabel[a.priority] || '—',
+                        statusLabel[a.status] || '—',
+                        '#'+esc(a.user_id),
+                        a.created_at ? new Date(a.created_at).toLocaleDateString('tr-TR') : '—',
+                        actions.join('')
+                    ].map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+                }).join('')||'<tr><td colspan="10">'+empty('Kayıt bulunamadı.')+'</td></tr>'}</tbody>
+            </table>
+        </div>
+    </div>`
+}
+
+function aidRequestForm() {
+    const disasters = state.d || []
+    if (!disasters.length) return toast('Önce bir afet kaydı oluşturun.')
+    modal('Yeni Yardım Talebi',
+        choose('disaster_id','Afet',disasters.map(d=>[d.id,d.location+' · '+d.title]),'')+
+        field('item','Eşya / Malzeme Adı','')+
+        field('unit','Birim','')+
+        field('quantity','Miktar','','number','min="1" max="2000000000"')+
+        choose('priority','Öncelik',[['dusuk','Düşük'],['orta','Orta'],['yuksek','Yüksek'],['kritik','Kritik']],'orta'),
+        async data => {
+            const quantity = +data.quantity
+            if (!data.disaster_id) throw Error('Afet seçilmedi.')
+            if (!data.item || !data.item.trim()) throw Error('Eşya adı gerekli.')
+            if (!data.unit || !data.unit.trim()) throw Error('Birim gerekli.')
+            if (!quantity || quantity < 1) throw Error('Miktar 1 veya daha fazla olmalı.')
+            if (!data.priority) throw Error('Öncelik seçilmedi.')
+            return api('/aid-requests','POST',{
+                disaster_id:+data.disaster_id,
+                item:data.item.trim(),
+                unit:data.unit.trim(),
+                quantity:quantity,
+                priority:data.priority
+            })
+        },'Talebi Oluştur')
+}
+
+async function aidDecisionModal(id,status) {
+    const row = (state.aidRequests||[]).find(a=>a.id==id)
+    if(!row) return toast('Talep bulunamadı.')
+    const statusLabel = {bekliyor:'Bekliyor',onaylandi:'Onaylandı',reddedildi:'Reddedildi',karsilandi:'Karşılandı'}
+    if(status==='karsilandi'){
+        const warehouses = await api('/warehouses')
+        if(!warehouses||!warehouses.length) return toast('Karşılama için depo bulunamadı.')
+        modal('Talebi Karşılama · #'+id,
+            choose('warehouse_id','Depo',warehouses.map(w=>[w.id,w.name]),''),
+            async data=>{
+                if(!data.warehouse_id) throw Error('Depo seçilmedi.')
+                return api('/aid-requests/'+id+'/status','PATCH',{status:status,warehouse_id:+data.warehouse_id})
+            },'Karşılama İşlemi')
+    } else {
+        modal(status==='onaylandi'?'Talebi Onayla · #'+id:'Talebi Reddet · #'+id,
+            '<p>Bu işlem geri alınamaz. Talep: <b>'+esc(row.item)+'</b> ('+esc(row.quantity)+' '+esc(row.unit)+')</p>',
+            async data=>{
+                return api('/aid-requests/'+id+'/status','PATCH',{status:status})
+            },status==='onaylandi'?'Onayla':'Reddet')
+    }
+}
+
+export function stockPage() {
+    if (!staff()) {
+        return `<div class="card">${head('Stok Yönetimi')}${empty('Bu ekran yalnızca admin, yonetici ve operator rollerine açıktır.')}</div>`
+    }
+
+    const levels = state.stockLevels || []
+    const critical = state.stockAlerts || []
+    const movements = state.stockMovements || []
+    const isMgr = manager()
+
+    const actions = [
+        btn('stock:in', '+ Stok Girişi', 'primary'),
+        btn('stock:out', '− Stok Çıkışı'),
+        ...(isMgr ? [
+            btn('stock:count', 'Sayım / Seviye Güncelle'),
+            btn('stock:warehouse', '+ Depo Ekle'),
+            btn('stock:product', '+ Ürün Ekle')
+        ] : [])
+    ].join(' ')
+
+    const criticalRows = critical.map(l => `
+        <tr>
+            <td>${esc(l.warehouse)}</td>
+            <td>${esc(l.item)}</td>
+            <td><b style="color:#d73350">${l.quantity}</b> ${esc(l.unit || '')}</td>
+            <td>${l.threshold}</td>
+            <td><span style="color:#d73350;font-weight:bold">KRİTİK</span></td>
+        </tr>
+    `).join('') || `<tr><td colspan="5">${empty('Kritik stok uyarısı yok.')}</td></tr>`
+
+    const levelRows = levels.map(l => {
+        const isCrit = l.quantity <= l.threshold
+        return `
+        <tr>
+            <td>${esc(l.warehouse)}</td>
+            <td>${esc(l.item)}</td>
+            <td>${esc(l.unit || '—')}</td>
+            <td>${l.quantity}</td>
+            <td>${l.threshold}</td>
+            <td>${isCrit
+                ? '<span style="color:#d73350;font-weight:bold">KRİTİK</span>'
+                : '<span style="color:#059a86">Normal</span>'}</td>
+            <td>${isMgr ? btn('stock:count:' + l.id, 'Sayım', 'link') : '—'}</td>
+        </tr>`
+    }).join('') || `<tr><td colspan="7">${empty('Stok kaydı bulunamadı.')}</td></tr>`
+
+    const movementRows = movements.slice(0, 50).map(m => {
+        const kindLabel = m.kind === 'giris'
+            ? '<span style="color:#059a86;font-weight:bold">Giriş</span>'
+            : m.kind === 'cikis'
+                ? '<span style="color:#d73350;font-weight:bold">Çıkış</span>'
+                : '<span style="color:#387ae9;font-weight:bold">Sayım</span>'
+        return `
+        <tr>
+            <td>${esc(m.created_at ? String(m.created_at).replace('T', ' ').slice(0, 16) : '—')}</td>
+            <td>${esc(m.warehouse || m.warehouse_id || '—')}</td>
+            <td>${esc(m.item || m.product_id || '—')}</td>
+            <td>${kindLabel}</td>
+            <td>${m.delta ?? m.quantity ?? '—'}</td>
+            <td>${m.before_qty ?? '—'} → ${m.after_qty ?? '—'}</td>
+            <td><code>${esc(m.reference || '—')}</code></td>
+        </tr>`
+    }).join('') || `<tr><td colspan="7">${empty('Henüz stok hareketi yok.')}</td></tr>`
+
+    return `
+        <div class="card">
+            ${head('Stok Yönetimi', `<div class="toolbar">${actions}</div>`)}
+            <p class="muted">Depo stok seviyeleri, kritik eşik uyarıları ve giriş/çıkış hareket geçmişi.</p>
+        </div>
+        ${critical.length ? `
+        <div class="card" style="border-left:4px solid #d73350">
+            ${head('Kritik Stok Uyarıları (' + critical.length + ')')}
+            <div class="tablewrap">
+                <table>
+                    <thead><tr><th>Depo</th><th>Ürün</th><th>Miktar</th><th>Eşik</th><th>Durum</th></tr></thead>
+                    <tbody>${criticalRows}</tbody>
+                </table>
+            </div>
+        </div>` : ''}
+        <div class="card">
+            ${head('Mevcut Stok Seviyeleri (' + levels.length + ')')}
+            <div class="tablewrap">
+                <table>
+                    <thead><tr><th>Depo</th><th>Ürün</th><th>Birim</th><th>Miktar</th><th>Eşik</th><th>Durum</th><th>İşlem</th></tr></thead>
+                    <tbody>${levelRows}</tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card">
+            ${head('Stok Hareket Geçmişi (' + movements.length + ')')}
+            <div class="tablewrap">
+                <table>
+                    <thead><tr><th>Tarih</th><th>Depo</th><th>Ürün</th><th>Tür</th><th>Değişim</th><th>Önce → Sonra</th><th>Referans</th></tr></thead>
+                    <tbody>${movementRows}</tbody>
+                </table>
+            </div>
+        </div>
+    `
+}
+
+async function stockMovementModal(kind) {
+    const [warehouses, products] = await Promise.all([api('/warehouses'), api('/products')])
+    if (!warehouses.length || !products.length) {
+        return modal(
+            kind === 'giris' ? 'Stok Girişi' : 'Stok Çıkışı',
+            '<p>Önce en az bir depo ve bir ürün tanımlanmış olmalıdır.</p>'
+        )
+    }
+    const wOpts = warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('')
+    const pOpts = products.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.unit)})</option>`).join('')
+    const defaultRef = `${kind}_${Date.now().toString().slice(-6)}`
+    modal(
+        kind === 'giris' ? 'Stok Girişi' : 'Stok Çıkışı',
+        `<form id="stockMovementForm">
+            <label>Depo <select name="warehouse_id" required>${wOpts}</select></label>
+            <label>Ürün <select name="product_id" required>${pOpts}</select></label>
+            <label>Miktar <input name="quantity" type="number" min="1" step="1" required /></label>
+            <label>Referans (harf, rakam, _ veya -)
+                <input name="reference" pattern="[A-Za-z0-9_-]{1,80}" maxlength="80" value="${defaultRef}" required />
+            </label>
+            <div class="actions"><button class="primary" type="submit">${kind === 'giris' ? 'Giriş Kaydet' : 'Çıkış Kaydet'}</button></div>
+        </form>`
+    )
+    document.getElementById('stockMovementForm')?.addEventListener('submit', async e => {
+        e.preventDefault()
+        const fd = new FormData(e.target)
+        const payload = {
+            warehouse_id: Number(fd.get('warehouse_id')),
+            product_id: Number(fd.get('product_id')),
+            kind,
+            quantity: Number(fd.get('quantity')),
+            reference: String(fd.get('reference') || '').trim()
+        }
+        try {
+            await api('/stock/movements', 'POST', payload)
+            closeModal()
+            await sync()
+            draw()
+        } catch (err) {
+            alert('Stok hareketi kaydedilemedi: ' + (err?.message || err))
+        }
+    })
+}
+
+async function stockCountModal(levelId) {
+    if (!manager()) return alert('Bu işlem yalnızca yönetici (Manager) rolüne açıktır.')
+    const levels = state.stockLevels || []
+    const current = levelId ? levels.find(l => String(l.id) === String(levelId)) : null
+    modal(
+        'Stok Sayım / Seviye Güncelle',
+        `<form id="stockCountForm">
+            <label>Depo Adı <input name="warehouse" value="${esc(current?.warehouse || '')}" required /></label>
+            <label>Ürün Adı <input name="item" value="${esc(current?.item || '')}" required /></label>
+            <label>Birim <input name="unit" value="${esc(current?.unit || 'adet')}" required /></label>
+            <label>Mevcut Miktar <input name="quantity" type="number" min="0" step="1" value="${current?.quantity ?? 0}" required /></label>
+            <label>Kritik Eşik <input name="threshold" type="number" min="0" step="1" value="${current?.threshold ?? 10}" required /></label>
+            <input type="hidden" name="expected_version" value="${current?.version ?? ''}" />
+            <div class="actions"><button class="primary" type="submit">Sayımı Kaydet</button></div>
+        </form>`
+    )
+    document.getElementById('stockCountForm')?.addEventListener('submit', async e => {
+        e.preventDefault()
+        const fd = new FormData(e.target)
+        const ev = fd.get('expected_version')
+        const payload = {
+            warehouse: String(fd.get('warehouse') || '').trim(),
+            item: String(fd.get('item') || '').trim(),
+            unit: String(fd.get('unit') || 'adet').trim(),
+            quantity: Number(fd.get('quantity')),
+            threshold: Number(fd.get('threshold'))
+        }
+        if (ev !== '') payload.expected_version = Number(ev)
+        try {
+            await api('/stock/levels', 'PUT', payload)
+            closeModal()
+            await sync()
+            draw()
+        } catch (err) {
+            alert('Stok sayımı güncellenemedi: ' + (err?.message || err))
+        }
+    })
+}
+
+function stockWarehouseModal() {
+    if (!manager()) return alert('Depo ekleme yalnızca yönetici (Manager) rolüne açıktır.')
+    modal(
+        'Yeni Depo Ekle',
+        `<form id="warehouseForm">
+            <label>Depo Adı <input name="name" placeholder="Örn: Ana Depo" required /></label>
+            <div class="actions"><button class="primary" type="submit">Depo Oluştur</button></div>
+        </form>`
+    )
+    document.getElementById('warehouseForm')?.addEventListener('submit', async e => {
+        e.preventDefault()
+        const name = String(new FormData(e.target).get('name') || '').trim()
+        try {
+            await api('/warehouses', 'POST', { name })
+            closeModal()
+            await sync()
+            draw()
+        } catch (err) {
+            alert('Depo oluşturulamadı: ' + (err?.message || err))
+        }
+    })
+}
+
+function stockProductModal() {
+    if (!manager()) return alert('Ürün ekleme yalnızca yönetici (Manager) rolüne açıktır.')
+    modal(
+        'Yeni Ürün Ekle',
+        `<form id="productForm">
+            <label>Ürün Adı <input name="name" placeholder="Örn: Su" required /></label>
+            <label>Birim <input name="unit" placeholder="Örn: adet, koli, lt" value="adet" required /></label>
+            <div class="actions"><button class="primary" type="submit">Ürün Oluştur</button></div>
+        </form>`
+    )
+    document.getElementById('productForm')?.addEventListener('submit', async e => {
+        e.preventDefault()
+        const fd = new FormData(e.target)
+        const payload = {
+            name: String(fd.get('name') || '').trim(),
+            unit: String(fd.get('unit') || 'adet').trim()
+        }
+        try {
+            await api('/products', 'POST', payload)
+            closeModal()
+            await sync()
+            draw()
+        } catch (err) {
+            alert('Ürün oluşturulamadı: ' + (err?.message || err))
+        }
+    })
+}
+
+
 function noticePage() {
     return `<div class="card">${head('Bildirim merkezi',btn('readAll','Tümünü okundu olarak işaretle','link'))}${notices().map((n,i)=>`<article>${ico(n.key[0]==='s'?'box':'task')}<div class="grow"><b>${esc(n.title)}</b><small>${esc(n.sub)}</small></div>${!read.includes(n.key)?pill('Yeni'):''}${btn('notice:'+i,'Görüntüle')}</article>`).join('')||empty('Bildirim yok.')}</div>`
 }
@@ -1132,7 +1471,7 @@ async function action(cmd) {
             draw()
             break
         case 'stock':
-            modal('Kritik stoklar', '<p>Mevcut miktar / uyarı eşiği</p><div class="stocklist">' + stockRows(state.stock) + '</div>')
+            modal('Kritik stoklar', '<p>Mevcut miktar / uyarı eşiği</p><div class="stocklist">' + stockRows(state.stockAlerts) + '</div>')
             break
         case 'layer':
             layer = layer === b ? 'all' : b
@@ -1257,6 +1596,29 @@ async function action(cmd) {
         case 'history':
             await historyForm(b);
             break
+        case 'aid':
+            if (b === 'new') {
+                aidRequestForm()
+            } else if (b === 'decide') {
+                const decideStatus = cmd.split(':').slice(3).join(':')
+                aidDecisionModal(+c, decideStatus)
+            }
+            break
+                case 'stock:in':
+            await stockMovementModal('giris')
+            break
+        case 'stock:out':
+            await stockMovementModal('cikis')
+            break
+        case 'stock:count':
+            await stockCountModal(b)
+            break
+        case 'stock:warehouse':
+            stockWarehouseModal()
+            break
+        case 'stock:product':
+            stockProductModal()
+            break
         case 'dismiss':
             $('dialog').close();
             break
@@ -1361,3 +1723,5 @@ async function launch() {
     }
     draw()
 }
+
+
