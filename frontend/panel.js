@@ -1,4 +1,4 @@
-import {
+﻿import {
     api
 } from './api.js'
 import {
@@ -145,12 +145,12 @@ let historyItems = new Map(),
     originalNodes;
 
 function notices() {
-    let active = [...state.tasks.map(t => ({
+    let active = [...(state.tasks || []).map(t => ({
         key: 't' + t.id,
         title: 'Görev atandı · ' + t.title,
         sub: get(state.teams, t.team_id)?.name + ' • ' + status[t.status],
         go: 'page:3'
-    })), ...state.stock.map(s => ({
+    })), ...(state.stock || []).map(s => ({
         key: 's' + s.id + '-' + s.quantity,
         title: 'Kritik stok · ' + s.item,
         sub: s.warehouse + ' • ' + s.quantity + ' kaldı, eşik ' + s.threshold,
@@ -768,10 +768,10 @@ function priorityPage() {
 
 function searchDialog() {
     const items = [...pages.map((p, i) => [p, 'Menü', 'page:' + i, symbols[i]]).filter((_, i) => staff() || [3, 5, 6].includes(i)),
-        ...state.tasks.map(t => [t.title, 'Görev · ' + (get(state.teams, t.team_id)?.name || ''), 'history:' + t.id, 'task']),
+        ...(state.tasks || []).map(t => [t.title, 'Görev · ' + (get(state.teams, t.team_id)?.name || ''), 'history:' + t.id, 'task']),
         ...state.teams.map(t => [t.name, t.specialty, staff() ? 'assign:' + t.id : 'page:3', 'team'])
     ]
-    if (staff()) items.push(...state.d.map(o => [eventName(o), 'Afet · ' + levels[level(o.score)], 'score:' + o.id, 'alert']), ...state.r.map(o => [eventName(o), 'İhbar', 'point:report:' + o.id, 'radio']), ...state.stock.map(o => [o.item, o.warehouse, 'stock', 'box']))
+    if (staff()) items.push(...state.d.map(o => [eventName(o), 'Afet · ' + levels[level(o.score)], 'score:' + o.id, 'alert']), ...state.r.map(o => [eventName(o), 'İhbar', 'point:report:' + o.id, 'radio']), ...(state.stock || []).map(o => [o.item, o.warehouse, 'stock', 'box']))
     modal('Panelde ara', '<input type="search" id="lookup" aria-label="Arama" placeholder="Konum, görev, ekip veya sayfa…" autocomplete="off"><div id="results"></div>')
     const normalize = s => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('ı', 'i')
     const input = $('#lookup')
@@ -1151,134 +1151,91 @@ async function stockMovementModal(kind) {
     const [warehouses, products] = await Promise.all([api('/warehouses'), api('/products')])
     if (!warehouses.length || !products.length) {
         return modal(
-            kind === 'giris' ? 'Stok Girişi' : 'Stok Çıkışı',
-            '<p>Önce en az bir depo ve bir ürün tanımlanmış olmalıdır.</p>'
+            'Eksik Tanım',
+            '<p>Stok hareketi için önce en az bir <b>Depo</b> ve bir <b>Ürün</b> eklemelisiniz.</p>'
         )
     }
     const wOpts = warehouses.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('')
     const pOpts = products.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.unit)})</option>`).join('')
-    const defaultRef = `${kind}_${Date.now().toString().slice(-6)}`
+    const defRef = (kind === 'giris' ? 'GIRIS-' : 'CIKIS-') + Date.now()
     modal(
         kind === 'giris' ? 'Stok Girişi' : 'Stok Çıkışı',
-        `<form id="stockMovementForm">
-            <label>Depo <select name="warehouse_id" required>${wOpts}</select></label>
-            <label>Ürün <select name="product_id" required>${pOpts}</select></label>
-            <label>Miktar <input name="quantity" type="number" min="1" step="1" required /></label>
-            <label>Referans (harf, rakam, _ veya -)
-                <input name="reference" pattern="[A-Za-z0-9_-]{1,80}" maxlength="80" value="${defaultRef}" required />
-            </label>
-            <div class="actions"><button class="primary" type="submit">${kind === 'giris' ? 'Giriş Kaydet' : 'Çıkış Kaydet'}</button></div>
-        </form>`
+        `<label>Depo <select name="warehouse_id" required>${wOpts}</select></label>
+         <label>Ürün <select name="product_id" required>${pOpts}</select></label>
+         <label>Miktar <input name="quantity" type="number" min="1" step="1" required /></label>
+         <label>Referans Kodu (a-z, 0-9, _, -) <input name="reference" value="${defRef}" required /></label>`,
+        async (data) => {
+            const ref = String(data.reference || defRef).trim().replace(/[^a-zA-Z0-9_-]/g, '-') || defRef
+            await api('/stock/movements', 'POST', {
+                warehouse_id: Number(data.warehouse_id),
+                product_id: Number(data.product_id),
+                kind: kind,
+                quantity: Number(data.quantity),
+                reference: ref
+            })
+        },
+        kind === 'giris' ? 'Girişi Kaydet' : 'Çıkışı Kaydet'
     )
-    document.getElementById('stockMovementForm')?.addEventListener('submit', async e => {
-        e.preventDefault()
-        const fd = new FormData(e.target)
-        const payload = {
-            warehouse_id: Number(fd.get('warehouse_id')),
-            product_id: Number(fd.get('product_id')),
-            kind,
-            quantity: Number(fd.get('quantity')),
-            reference: String(fd.get('reference') || '').trim()
-        }
-        try {
-            await api('/stock/movements', 'POST', payload)
-            closeModal()
-            await sync()
-            draw()
-        } catch (err) {
-            alert('Stok hareketi kaydedilemedi: ' + (err?.message || err))
-        }
-    })
 }
 
 async function stockCountModal(levelId) {
     if (!manager()) return alert('Bu işlem yalnızca yönetici (Manager) rolüne açıktır.')
     const levels = state.stockLevels || []
     const current = levelId ? levels.find(l => String(l.id) === String(levelId)) : null
+    if (!levels.length) {
+        return modal('Stok Kaydı Yok', '<p>Sayım yapmak için önce en az bir kez <b>Stok Girişi</b> yapın.</p>')
+    }
+    const opts = levels.map(l => `<option value="${l.id}" ${current && l.id === current.id ? 'selected' : ''}>${esc(l.warehouse)} · ${esc(l.item)}</option>`).join('')
     modal(
         'Stok Sayım / Seviye Güncelle',
-        `<form id="stockCountForm">
-            <label>Depo Adı <input name="warehouse" value="${esc(current?.warehouse || '')}" required /></label>
-            <label>Ürün Adı <input name="item" value="${esc(current?.item || '')}" required /></label>
-            <label>Birim <input name="unit" value="${esc(current?.unit || 'adet')}" required /></label>
-            <label>Mevcut Miktar <input name="quantity" type="number" min="0" step="1" value="${current?.quantity ?? 0}" required /></label>
-            <label>Kritik Eşik <input name="threshold" type="number" min="0" step="1" value="${current?.threshold ?? 10}" required /></label>
-            <input type="hidden" name="expected_version" value="${current?.version ?? ''}" />
-            <div class="actions"><button class="primary" type="submit">Sayımı Kaydet</button></div>
-        </form>`
-    )
-    document.getElementById('stockCountForm')?.addEventListener('submit', async e => {
-        e.preventDefault()
-        const fd = new FormData(e.target)
-        const ev = fd.get('expected_version')
-        const payload = {
-            warehouse: String(fd.get('warehouse') || '').trim(),
-            item: String(fd.get('item') || '').trim(),
-            unit: String(fd.get('unit') || 'adet').trim(),
-            quantity: Number(fd.get('quantity')),
-            threshold: Number(fd.get('threshold'))
-        }
-        if (ev !== '') payload.expected_version = Number(ev)
-        try {
+        `<label>Stok Kalemi <select name="level_id" required>${opts}</select></label>
+         <label>Yeni Miktar <input name="quantity" type="number" min="0" step="1" value="${current ? current.quantity : 0}" required /></label>
+         <label>Kritik Uyarı Eşiği <input name="threshold" type="number" min="0" step="1" value="${current ? (current.threshold ?? 0) : 0}" required /></label>`,
+        async (data) => {
+            const target = levels.find(l => String(l.id) === String(data.level_id))
+            if (!target) throw new Error('Stok kalemi bulunamadı.')
+            const payload = {
+                warehouse: target.warehouse,
+                item: target.item,
+                unit: target.unit || 'adet',
+                quantity: Number(data.quantity),
+                threshold: Number(data.threshold)
+            }
+            if (target.version !== undefined && target.version !== null) {
+                payload.expected_version = target.version
+            }
             await api('/stock/levels', 'PUT', payload)
-            closeModal()
-            await sync()
-            draw()
-        } catch (err) {
-            alert('Stok sayımı güncellenemedi: ' + (err?.message || err))
-        }
-    })
+        },
+        'Seviyeyi Güncelle'
+    )
 }
 
 function stockWarehouseModal() {
     if (!manager()) return alert('Depo ekleme yalnızca yönetici (Manager) rolüne açıktır.')
     modal(
         'Yeni Depo Ekle',
-        `<form id="warehouseForm">
-            <label>Depo Adı <input name="name" placeholder="Örn: Ana Depo" required /></label>
-            <div class="actions"><button class="primary" type="submit">Depo Oluştur</button></div>
-        </form>`
-    )
-    document.getElementById('warehouseForm')?.addEventListener('submit', async e => {
-        e.preventDefault()
-        const name = String(new FormData(e.target).get('name') || '').trim()
-        try {
+        '<label>Depo Adı <input name="name" placeholder="Örn: Ana Depo" required /></label>',
+        async (data) => {
+            const name = String(data.name || '').trim()
             await api('/warehouses', 'POST', { name })
-            closeModal()
-            await sync()
-            draw()
-        } catch (err) {
-            alert('Depo oluşturulamadı: ' + (err?.message || err))
-        }
-    })
+        },
+        'Depo Oluştur'
+    )
 }
 
 function stockProductModal() {
     if (!manager()) return alert('Ürün ekleme yalnızca yönetici (Manager) rolüne açıktır.')
     modal(
         'Yeni Ürün Ekle',
-        `<form id="productForm">
-            <label>Ürün Adı <input name="name" placeholder="Örn: Su" required /></label>
-            <label>Birim <input name="unit" placeholder="Örn: adet, koli, lt" value="adet" required /></label>
-            <div class="actions"><button class="primary" type="submit">Ürün Oluştur</button></div>
-        </form>`
+        '<label>Ürün Adı <input name="name" placeholder="Örn: Su" required /></label><label>Birim <input name="unit" placeholder="Örn: adet, koli, lt" value="adet" required /></label>',
+        async (data) => {
+            await api('/products', 'POST', {
+                name: String(data.name || '').trim(),
+                unit: String(data.unit || 'adet').trim()
+            })
+        },
+        'Ürün Oluştur'
     )
-    document.getElementById('productForm')?.addEventListener('submit', async e => {
-        e.preventDefault()
-        const fd = new FormData(e.target)
-        const payload = {
-            name: String(fd.get('name') || '').trim(),
-            unit: String(fd.get('unit') || 'adet').trim()
-        }
-        try {
-            await api('/products', 'POST', payload)
-            closeModal()
-            await sync()
-            draw()
-        } catch (err) {
-            alert('Ürün oluşturulamadı: ' + (err?.message || err))
-        }
-    })
 }
 
 
@@ -1471,7 +1428,12 @@ async function action(cmd) {
             draw()
             break
         case 'stock':
-            modal('Kritik stoklar', '<p>Mevcut miktar / uyarı eşiği</p><div class="stocklist">' + stockRows(state.stockAlerts) + '</div>')
+            if (b === 'in') { await stockMovementModal('giris'); break }
+            if (b === 'out') { await stockMovementModal('cikis'); break }
+            if (b === 'count') { await stockCountModal(c); break }
+            if (b === 'warehouse') { stockWarehouseModal(); break }
+            if (b === 'product') { stockProductModal(); break }
+            modal('Kritik stoklar', '<p>Mevcut miktar / uyari esigi</p><div class="stocklist">' + stockRows(state.stockAlerts || []) + '</div>')
             break
         case 'layer':
             layer = layer === b ? 'all' : b

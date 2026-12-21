@@ -1,4 +1,4 @@
-import {api, getToken, clearToken} from './api.js'
+﻿import {api, getToken, clearToken} from './api.js'
 import {view, el, button, message} from './ui.js'
 import {auth} from './auth.js'
 import {users} from './users.js'
@@ -15,7 +15,7 @@ function home(me) {
 
 function logged(me) {
     nav.replaceChildren()
-    button(nav, 'Operasyon paneli', () => import('./panel.js').then(m => m.openPanel(me)))
+    button(nav, 'Operasyon paneli', () => import('./panel.js?v=10').then(m => m.openPanel(me)).catch(e => { console.error(e); alert('Panel hatasi: ' + (e.stack || e.message || e)); }))
     button(nav, 'Ana sayfa', () => home(me))
     if (['admin', 'yonetici'].includes(me.role)) button(nav, 'Kullanıcılar', () => users(me))
     button(nav, 'Afetler', () => disasters(me))
@@ -32,7 +32,7 @@ function start() {
     nav.replaceChildren()
     button(nav, 'Giriş', () => auth(false, logged))
     button(nav, 'Kayıt', () => auth(true, logged))
-    button(nav, 'Örnek veri paneli (salt okunur)', () => import('./panel.js').then(m => m.openDemo()))
+    button(nav, 'Örnek veri paneli (salt okunur)', () => import('./panel.js?v=10').then(m => m.openDemo()))
     auth(false, logged)
 }
 
