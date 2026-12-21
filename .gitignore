@@ -6,6 +6,18 @@ secrets/
 *.key
 *.pem
 
+# Local databases and backups
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.bak
+
+# Temporary Jira staging, test runs, and verification artifacts
+jira-outputs/_*
+
 # Python
 __pycache__/
 *.py[cod]
